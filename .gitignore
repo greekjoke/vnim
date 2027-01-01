@@ -1,0 +1,18 @@
+# Логи и временные файлы
+*.log
+*.tmp
+*.temp
+*~
+_test_*
+
+# Кэш и зависимости (проект без сборки, на всякий случай)
+node_modules/
+*.cache
+.cache/
+
+# Системный и редакторский мусор
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
