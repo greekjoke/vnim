@@ -4,7 +4,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const stars = require('../js/games/stars.js');
-const { StarsEngine, parseSettings, qualityFromCounts, SPEED_PRESETS, CONTRAST_PRESETS, DURATION_PRESETS } = stars;
+const { StarsEngine, StarsGame, parseSettings, qualityFromCounts, easeInOut, starAlpha, SPEED_PRESETS, CONTRAST_PRESETS, DURATION_PRESETS } = stars;
+
+function approx(actual, expected, message) {
+  assert.ok(Math.abs(actual - expected) < 1e-9, (message || '') + ' ожидалось ' + expected + ', получено ' + actual);
+}
 
 test('Считаем звёзды: формула качества', function () {
   assert.equal(qualityFromCounts(10, 10), 100);
@@ -240,4 +244,168 @@ test('Считаем звёзды: завершение по времени и �
   assert.equal(details.clicks, 1);
   assert.equal(details.quality, engine.quality());
   assert.equal(details.matchPercent, engine.quality());
+});
+
+test('Считаем звёзды: easeInOut — smoothstep с ограничением [0, 1]', function () {
+  assert.equal(easeInOut(0), 0);
+  assert.equal(easeInOut(0.5), 0.5);
+  assert.equal(easeInOut(1), 1);
+  assert.equal(easeInOut(-1), 0);
+  assert.equal(easeInOut(2), 1);
+  approx(easeInOut(0.25), 0.15625);
+  approx(easeInOut(0.75), 0.84375);
+  let previous = -1;
+  for (let i = 0; i <= 20; i += 1) {
+    const value = easeInOut(i / 20);
+    assert.ok(value >= previous, 'easeInOut должен быть неубывающим при u=' + (i / 20));
+    previous = value;
+  }
+});
+
+test('Считаем звёзды: starAlpha — значения на концах и в середине жизни', function () {
+  const star = { bornAt: 1000, hideAt: 3000 };
+  assert.equal(starAlpha(star, 1000, 0.5), 0);
+  approx(starAlpha(star, 2000, 0.5), 0.5);
+  assert.equal(starAlpha(star, 3000, 0.5), 0);
+  assert.equal(starAlpha(star, 1000, 0.2), 0);
+  approx(starAlpha(star, 2000, 0.2), 0.2);
+  assert.equal(starAlpha(star, 3000, 0.2), 0);
+  assert.equal(starAlpha(star, 1000, 0.8), 0);
+  approx(starAlpha(star, 2000, 0.8), 0.8);
+  assert.equal(starAlpha(star, 3000, 0.8), 0);
+  // В четверти и трёх четвертях жизни smoothstep даёт половину пика.
+  approx(starAlpha(star, 1500, 0.8), 0.8 * 0.5);
+  approx(starAlpha(star, 2500, 0.8), 0.8 * 0.5);
+});
+
+test('Считаем звёзды: starAlpha симметрична и монотонна на половинах жизни', function () {
+  const star = { bornAt: 500, hideAt: 2500 };
+  const duration = star.hideAt - star.bornAt;
+  const peak = 0.8;
+  // Симметрия alpha(t) = alpha(T - t).
+  for (let i = 0; i <= 40; i += 1) {
+    const offset = (duration * i) / 40;
+    const rising = starAlpha(star, star.bornAt + offset, peak);
+    const falling = starAlpha(star, star.hideAt - offset, peak);
+    approx(rising, falling, 'симметрия при offset=' + offset);
+  }
+  // Первая половина не убывает, вторая не возрастает.
+  let previous = -1;
+  for (let i = 0; i <= 20; i += 1) {
+    const value = starAlpha(star, star.bornAt + (duration / 2) * (i / 20), peak);
+    assert.ok(value >= previous - 1e-12, 'рост должен быть неубывающим при i=' + i);
+    previous = value;
+  }
+  previous = peak + 1;
+  for (let i = 0; i <= 20; i += 1) {
+    const value = starAlpha(star, star.bornAt + duration / 2 + (duration / 2) * (i / 20), peak);
+    assert.ok(value <= previous + 1e-12, 'спад должен быть невозрастающим при i=' + i);
+    previous = value;
+  }
+});
+
+test('Считаем звёзды: starAlpha масштабируется по пику и ограничивает пик [0, 1]', function () {
+  const star = { bornAt: 0, hideAt: 1000 };
+  [0.2, 0.5, 0.8].forEach(function (peak) {
+    approx(starAlpha(star, 500, peak), peak, 'пик ' + peak);
+    approx(starAlpha(star, 250, peak), peak * easeInOut(0.5), 'четверть при пике ' + peak);
+    approx(starAlpha(star, 750, peak), peak * easeInOut(0.5), 'три четверти при пике ' + peak);
+  });
+  approx(starAlpha(star, 500, 2), 1, 'пик больше 1 ограничивается единицей');
+  assert.equal(starAlpha(star, 500, 0), 0);
+  assert.equal(starAlpha(star, 500, -0.5), 0);
+});
+
+test('Считаем звёзды: starAlpha ограничивает время и защищён от нулевой длительности', function () {
+  const star = { bornAt: 1000, hideAt: 3000 };
+  assert.equal(starAlpha(star, 0, 0.5), 0);
+  assert.equal(starAlpha(star, 999, 0.5), 0);
+  assert.equal(starAlpha(star, -500, 0.5), 0);
+  assert.equal(starAlpha(star, 3000, 0.5), 0);
+  assert.equal(starAlpha(star, 5000, 0.5), 0);
+  // Нулевая и отрицательная длительность жизни: 0 без деления на ноль и NaN.
+  const zero = { bornAt: 1000, hideAt: 1000 };
+  const negative = { bornAt: 1000, hideAt: 500 };
+  assert.equal(starAlpha(zero, 1000, 0.5), 0);
+  assert.equal(starAlpha(zero, 1500, 0.5), 0);
+  assert.equal(starAlpha(negative, 700, 0.5), 0);
+  assert.equal(starAlpha(negative, 1200, 0.5), 0);
+  assert.ok(!Number.isNaN(starAlpha(zero, 1000, 0.5)));
+});
+
+test('Считаем звёзды: звезда с alpha = 0 при рождении остаётся в N и доступна для клика', function () {
+  const engine = new StarsEngine({ width: 800, height: 600, random: function () { return 0.5; } });
+  engine.start([]);
+  engine.settings.durationSeconds = 60;
+  engine.nextSpawnAt = 100;
+  engine.update(100);
+  assert.equal(engine.stars.length, 1);
+  assert.equal(engine.shownFigures, 1);
+  const star = engine.stars[0];
+  assert.equal(star.bornAt, engine.elapsedMs);
+  assert.equal(starAlpha(star, engine.elapsedMs, engine.settings.contrastValue), 0);
+  // Пауза замораживает активное время и alpha; после возобновления время идёт дальше.
+  engine.pause();
+  engine.update(10000);
+  assert.equal(engine.elapsedMs, 100);
+  assert.equal(starAlpha(star, engine.elapsedMs, engine.settings.contrastValue), 0);
+  engine.resume();
+  const duration = star.hideAt - star.bornAt;
+  engine.update(duration / 2);
+  approx(engine.elapsedMs, star.bornAt + duration / 2);
+  approx(starAlpha(star, engine.elapsedMs, engine.settings.contrastValue), engine.settings.contrastValue);
+  const result = engine.registerClick();
+  assert.equal(result.counted, true);
+  assert.equal(result.reason, 'figure');
+  assert.equal(result.starId, star.id);
+  assert.equal(engine.clicks, 1);
+  assert.equal(engine.shownFigures, 1);
+});
+
+test('Считаем звёзды: _drawStar применяет starAlpha и не рисует при alpha <= 0', function () {
+  const game = new StarsGame(null);
+  game.engine.start([]);
+  game.engine.settings.contrastValue = 0.8;
+  const calls = { save: 0, restore: 0, fill: 0, fillAlpha: null, drawImage: 0 };
+  game.ctx = {
+    globalAlpha: 1,
+    save: function () { calls.save += 1; },
+    restore: function () { calls.restore += 1; },
+    translate: function () {},
+    rotate: function () {},
+    beginPath: function () {},
+    moveTo: function () {},
+    lineTo: function () {},
+    closePath: function () {},
+    fill: function () { calls.fill += 1; calls.fillAlpha = this.globalAlpha; },
+    drawImage: function () { calls.drawImage += 1; }
+  };
+  const star = { id: 1, x: 10, y: 10, size: 40, rotation: 0, bornAt: 1000, hideAt: 3000, marked: false };
+  // В момент рождения alpha = 0 — отрисовки нет, состояние ctx не меняется.
+  game.engine.elapsedMs = 1000;
+  game._drawStar(star);
+  assert.equal(calls.save, 0);
+  assert.equal(calls.restore, 0);
+  assert.equal(calls.fill, 0);
+  assert.equal(calls.drawImage, 0);
+  assert.equal(game.ctx.globalAlpha, 1);
+  // В середине жизни alpha = peak (0.8), векторный резерв рисуется с этой прозрачностью.
+  game.imageReady = false;
+  game.engine.elapsedMs = 2000;
+  game._drawStar(star);
+  assert.equal(calls.save, 1);
+  assert.equal(calls.restore, 1);
+  assert.equal(calls.fill, 1);
+  approx(calls.fillAlpha, 0.8);
+  // В конце жизни alpha = 0 — снова без отрисовки.
+  game.engine.elapsedMs = 3000;
+  game._drawStar(star);
+  assert.equal(calls.save, 1);
+  assert.equal(calls.fill, 1);
+  // При peak = 0 отрисовки нет даже в середине жизни.
+  game.engine.settings.contrastValue = 0;
+  game.engine.elapsedMs = 2000;
+  game._drawStar(star);
+  assert.equal(calls.save, 1);
+  assert.equal(calls.fill, 1);
 });

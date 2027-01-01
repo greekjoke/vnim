@@ -58,6 +58,31 @@
     return Math.min(100, Math.max(0, value));
   }
 
+  // Плавная кривая ease-in-out: cubic smoothstep u^2 * (3 - 2u), u ограничивается [0, 1].
+  function easeInOut(u) {
+    const t = Math.min(1, Math.max(0, Number(u) || 0));
+    return t * t * (3 - 2 * t);
+  }
+
+  // Прозрачность звезды в момент активного времени elapsedMs:
+  // 0 -> peak за первые T/2 жизни, peak -> 0 за вторые T/2 (T = hideAt - bornAt).
+  function starAlpha(star, elapsedMs, peak) {
+    const peakValue = Math.min(1, Math.max(0, Number(peak) || 0));
+    if (!star || !(peakValue > 0)) {
+      return 0;
+    }
+    const bornAt = Number(star.bornAt);
+    const hideAt = Number(star.hideAt);
+    const duration = hideAt - bornAt;
+    if (!(duration > 0)) {
+      return 0;
+    }
+    const elapsed = Number(elapsedMs) || 0;
+    const t = Math.min(1, Math.max(0, (elapsed - bornAt) / duration));
+    const progress = t < 0.5 ? easeInOut(t * 2) : easeInOut((1 - t) * 2);
+    return peakValue * progress;
+  }
+
   class StarsEngine {
     constructor(options) {
       const opts = options || {};
@@ -405,11 +430,15 @@
     }
 
     _drawStar(star) {
+      const alpha = starAlpha(star, this.engine.elapsedMs, this.engine.settings.contrastValue);
+      if (alpha <= 0) {
+        return;
+      }
       const ctx = this.ctx;
       const cx = star.x + star.size / 2;
       const cy = star.y + star.size / 2;
       ctx.save();
-      ctx.globalAlpha = this.engine.settings.contrastValue;
+      ctx.globalAlpha = alpha;
       ctx.translate(cx, cy);
       ctx.rotate(star.rotation);
       if (this.imageReady && this.image) {
@@ -539,6 +568,8 @@
       StarsGame: StarsGame,
       parseSettings: parseSettings,
       qualityFromCounts: qualityFromCounts,
+      easeInOut: easeInOut,
+      starAlpha: starAlpha,
       SPEED_PRESETS: SPEED_PRESETS,
       CONTRAST_PRESETS: CONTRAST_PRESETS,
       DURATION_PRESETS: DURATION_PRESETS
