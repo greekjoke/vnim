@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Тренажёр внимания</title>
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+  <div id="app">
+    <main id="screen"></main>
+
+    <section id="game-table" hidden>
+      <header id="topbar" hidden>
+        <button id="topbar-back" class="btn" type="button">Назад</button>
+        <span id="hud-time">00:00</span>
+        <span id="hud-score">Баллы: 0</span>
+      </header>
+      <div id="game-stage"></div>
+      <div id="game-extra"></div>
+    </section>
+
+    <div id="modal-root"></div>
+    <div id="outro-root"></div>
+    <div id="blocked-root"></div>
+  </div>
+
+  <script src="js/vnim/Logger.js"></script>
+  <script src="js/vnim/EventBus.js"></script>
+  <script src="js/vnim/Storage.js"></script>
+  <script src="js/vnim/TabGuard.js"></script>
+  <script src="js/vnim/StatsManager.js"></script>
+  <script src="js/vnim/Router.js"></script>
+  <script src="js/vnim/GameRegistry.js"></script>
+  <script src="js/vnim/RoundController.js"></script>
+  <script src="js/vnim/UI.js"></script>
+  <script src="js/vnim/Framework.js"></script>
+
+  <script src="games/stars.js"></script>
+  <script>
+    VNIM.joinGame('stars');
+  </script>
+</body>
+</html>

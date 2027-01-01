@@ -1,0 +1,12 @@
+{
+  "name": "vnim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Тренажёр внимания — библиотека браузерных игр (статическое приложение без сборки)",
+  "scripts": {
+    "test": "node tests/run-all.cjs",
+    "test:browser": "node tests/browser-smoke.cjs && node tests/browser-extra.cjs",
+    "sync": "node tools/sync-game-metadata.mjs",
+    "check:sync": "node tools/sync-game-metadata.mjs --check"
+  }
+}
